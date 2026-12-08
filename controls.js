@@ -6,6 +6,8 @@ let look = null;
 let move = null;
 let displayDensity = null;
 let densityRequest = 0;
+let fireTapUntil = 0;
+let dashTapUntil = 0;
 const actionPointers = new Map();
 const valorantDegreesPerCount = 0.07;
 const radiansPerDegree = Math.PI / 180;
@@ -102,7 +104,7 @@ function aimSlowdown() {
   if (!$('aim-assist').checked || state.pause || state.over) return 1;
   const index = role === 'guest' ? 1 : 0;
   const me = state.p[index], target = state.p[1 - index];
-  if (me.tool !== 1 || target.hp <= 0) return 1;
+  if (target.hp <= 0) return 1;
   const dx = target.x - me.x, dy = target.y - me.y;
   const distance = Math.hypot(dx, dy);
   const bearing = Math.atan2(dy, dx) - yaw;
@@ -122,10 +124,10 @@ function enableAudio() {
 function clearControls() {
   keys = {};
   fire = false;
+  fireTapUntil = dashTapUntil = 0;
   look = null;
   move = null;
   actionPointers.clear();
-  touchActions.querySelector('[data-action="tool"]').setAttribute('aria-pressed', 'false');
 }
 
 c.addEventListener('pointerdown', async e => {
@@ -146,6 +148,7 @@ c.addEventListener('pointerdown', async e => {
   if (e.button !== 0 || e.pointerType !== 'mouse') return;
   if (document.pointerLockElement === c) {
     fire = true;
+    fireTapUntil = performance.now() + 90;
     return;
   }
   if (touchMode) setTouchMode(false);
@@ -193,16 +196,16 @@ touchActions.addEventListener('pointerdown', e => {
   e.preventDefault();
   enableAudio();
   touchActive = true;
-  if (action === 'tool') {
-    keys['3'] = !keys['3'];
-    keys['1'] = !keys['3'];
-    e.target.setAttribute('aria-pressed', String(keys['3']));
+  if (action === 'dash') {
+    dashTapUntil = performance.now() + 120;
     return;
   }
   e.target.setPointerCapture(e.pointerId);
   actionPointers.set(e.pointerId, action);
-  if (action === 'fire') fire = true;
-  else keys[action] = true;
+  if (action === 'fire') {
+    fire = true;
+    fireTapUntil = performance.now() + 90;
+  } else keys[action] = true;
 });
 
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -211,7 +214,11 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 
 window.addEventListener('keydown', e => {
   if (document.pointerLockElement !== c) return;
-  keys[e.key.toLowerCase()] = true;
+  const key = e.key.toLowerCase();
+  if (key === '1' || key === '2') $('loadout').value = key;
+  else if (key === 'e' && !e.repeat) dashTapUntil = performance.now() + 120;
+  else if (['w','a','s','d','r','shift','control',' '].includes(key)) keys[key] = true;
+  else return;
   e.preventDefault();
 });
 window.addEventListener('keyup', e => {
@@ -225,10 +232,35 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement === c) turn(e.movementX, e.movementY, radiansPerCount());
 });
-$('full').hidden = !stage.requestFullscreen;
-$('full').onclick = () => {
-  if (document.fullscreenElement === stage) document.exitFullscreen();
-  else stage.requestFullscreen().catch(() => {});
+function updateDashButton() {
+  const cooldown = state.p[role === 'guest' ? 1 : 0].dashCooldown;
+  const dash = $('dash');
+  const label = cooldown > 0 ? 'Dash ' + Math.ceil(cooldown) + 's' : 'Dash';
+  if (dash.textContent !== label) dash.textContent = label;
+  dash.disabled = cooldown > 0;
+}
+
+function closeFullscreen() {
+  if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
+  stage.classList.remove('expanded');
+}
+
+$('full').onclick = async () => {
+  if (document.fullscreenElement === stage || stage.classList.contains('expanded')) {
+    closeFullscreen();
+    return;
+  }
+  try {
+    if (stage.requestFullscreen) {
+      await stage.requestFullscreen();
+      return;
+    }
+  } catch {}
+  stage.classList.add('expanded');
 };
+$('exit-full').onclick = closeFullscreen;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && stage.classList.contains('expanded')) closeFullscreen();
+});
 
 requestAnimationFrame(frame);
