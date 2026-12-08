@@ -70,7 +70,6 @@ function frame(t){
   }
   draw();audioFrame();requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 function status(s){$('status').textContent=s}let peer=null,attempt=0,timer=null;const prefix='clutch25-';
 function busy(v){$('host').disabled=v;$('guest').disabled=v}
 function cleanup(){attempt++;clearTimeout(timer);const old=peer;peer=null;dc=null;online=false;if(old)old.destroy();remote={};busy(false)}

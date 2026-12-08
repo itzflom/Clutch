@@ -230,3 +230,5 @@ $('full').onclick = () => {
   if (document.fullscreenElement === stage) document.exitFullscreen();
   else stage.requestFullscreen().catch(() => {});
 };
+
+requestAnimationFrame(frame);
